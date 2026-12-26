@@ -9,6 +9,49 @@ export type Agent = Workspace & {
   instructions: string;
   provider: string | null;
   model: string;
+  tool_ids?: string[];
+  tool_call_limit?: number;
+};
+export type WorkspaceTool = {
+  id: string;
+  name: string;
+  description: string;
+  input_schema: Record<string, unknown>;
+  source: "builtin" | "composio";
+  connection_id: string | null;
+  connection_name?: string | null;
+  read_only: boolean;
+};
+export type ComposioToolkit = {
+  slug: string;
+  name: string;
+  description: string;
+  logo: string | null;
+  categories: string[];
+};
+export type ComposioToolkitPage = {
+  items: ComposioToolkit[];
+  next_cursor: string | null;
+};
+export type ComposioStatus = { configured: boolean; message: string | null };
+export type ToolConnection = {
+  id: string;
+  workspace_id: string;
+  name: string;
+  server_key: string;
+  status: "pending" | "connected" | "reconnect";
+  tools: WorkspaceTool[];
+  created_at: string;
+  updated_at: string;
+};
+export type ComposioConnectionStart = { connection: ToolConnection; connect_url: string | null };
+export type ToolInvocation = {
+  id: string;
+  tool_id: string;
+  status: "succeeded" | "failed";
+  output: unknown;
+  error: string | null;
+  created_at: string;
 };
 export type Provider = {
   provider: string;
@@ -17,10 +60,29 @@ export type Provider = {
   configured: boolean;
   source: "workspace" | "environment" | "none";
 };
+export type WorkflowNodeType = "start" | "agent" | "tool" | "approval" | "end";
+export type WorkflowInputMapping = Record<string, { source: string; field?: string }>;
+export type WorkflowNode = {
+  id: string;
+  type: WorkflowNodeType;
+  agent_id?: string | null;
+  output_format?: "text" | "json" | null;
+  input_mapping?: WorkflowInputMapping | null;
+};
+export type WorkflowEdge = { source: string; target: string };
+export type WorkflowDefinition = { version: 2; nodes: WorkflowNode[]; edges: WorkflowEdge[] };
+export type LegacyWorkflowDefinition = {
+  version: 1;
+  nodes: { id: string; type: WorkflowNodeType | "save_result" }[];
+};
+export type WorkflowLayout = Record<string, { x: number; y: number }>;
 export type Workflow = Workspace & {
   workspace_id: string;
   agent_id: string;
-  definition: { version: number; nodes: { id: string; type: string }[] };
+  definition: LegacyWorkflowDefinition | WorkflowDefinition;
+  draft_definition?: WorkflowDefinition;
+  layout?: WorkflowLayout;
+  published_version?: number | null;
 };
 export type RunStatus = "queued" | "running" | "awaiting_approval" | "completed" | "rejected" | "failed";
 export type RunNode = {
@@ -51,6 +113,8 @@ export type Run = {
   id: string;
   workspace_id: string;
   workflow_id: string;
+  workflow_definition?: LegacyWorkflowDefinition | WorkflowDefinition;
+  workflow_version?: number | null;
   thread_id: string;
   status: RunStatus;
   input: string;
@@ -87,7 +151,8 @@ export async function api<T>(path: string, options?: RequestInit): Promise<T> {
   if (!response.ok) {
     const body = await response.json().catch(() => null);
     const detail = body?.detail;
-    throw new Error(typeof detail === "string" ? detail : `Request failed (${response.status})`);
+    const validationMessage = Array.isArray(detail) && detail.find((issue) => typeof issue?.msg === "string")?.msg;
+    throw new Error(typeof detail === "string" ? detail : validationMessage || `Request failed (${response.status})`);
   }
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;

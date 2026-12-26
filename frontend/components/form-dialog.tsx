@@ -3,18 +3,23 @@
 import { AlertCircle, ArrowRight, Cloud, Play, Save } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Button, Dialog } from "@/components/ui/primitives";
-import type { Agent, Provider, Workflow } from "@/lib/api";
+import { ToolGrants } from "@/components/tool-views";
+import type { Agent, Provider, Workflow, WorkspaceTool } from "@/lib/api";
 import { customModel, providerFor } from "@/lib/models";
 
 export type DialogKind = "workspace" | "agent" | "workflow" | "run";
 export type DialogState = { kind: DialogKind; agent?: Agent; workflowId?: string };
-export type FormValues = { name: string; instructions: string; provider: string; model: string; agent_id: string; workflow_id: string; input: string };
+export type FormValues = { name: string; instructions: string; provider: string; model: string; agent_id: string; workflow_id: string; input: string; tool_ids: string[]; tool_call_limit: number };
 
-export function FormDialog({ state, agents, workflows, providers, close, submit }: {
+export function FormDialog({ state, agents, workflows, providers, tools, toolsLoading, toolsError, retryTools, close, submit }: {
   state: DialogState;
   agents: Agent[];
   workflows: Workflow[];
   providers: Provider[];
+  tools: WorkspaceTool[];
+  toolsLoading: boolean;
+  toolsError: boolean;
+  retryTools: () => void;
   close: () => void;
   submit: (values: FormValues) => Promise<void>;
 }) {
@@ -30,6 +35,8 @@ export function FormDialog({ state, agents, workflows, providers, close, submit 
     agent_id: agents[0]?.id || "",
     workflow_id: state.workflowId || workflows[0]?.id || "",
     input: "",
+    tool_ids: agent?.tool_ids || [],
+    tool_call_limit: agent?.tool_call_limit ?? 5,
   });
   const [modelChoice, setModelChoice] = useState(
     initialSuggestions.includes(initialModel) ? initialModel : initialModel ? customModel : "",
@@ -40,7 +47,7 @@ export function FormDialog({ state, agents, workflows, providers, close, submit 
   const selectedAgent = agents.find((agent) => agent.id === selectedWorkflow?.agent_id);
   const selectedProvider = providers.find((p) => p.provider === values.provider);
   const runProvider = providerFor(selectedAgent, providers);
-  function field(name: keyof FormValues, value: string) { setValues((current) => ({ ...current, [name]: value })); }
+  function field(name: Exclude<keyof FormValues, "tool_ids" | "tool_call_limit">, value: string) { setValues((current) => ({ ...current, [name]: value })); }
   function changeProvider(id: string) {
     const first = providers.find((p) => p.provider === id)?.suggested_models[0] || "";
     setValues((current) => ({ ...current, provider: id, model: first }));
@@ -104,6 +111,10 @@ export function FormDialog({ state, agents, workflows, providers, close, submit 
           {selectedProvider.configured ? `Runs send instructions and input to ${selectedProvider.name}.` :
             `Configure a key for ${selectedProvider.name} in Providers before running.`}
         </small>}
+        <ToolGrants tools={tools} loading={toolsLoading} error={toolsError} retry={retryTools}
+          selected={values.tool_ids} limit={values.tool_call_limit}
+          onChange={(tool_ids) => setValues((current) => ({ ...current, tool_ids }))}
+          onLimit={(tool_call_limit) => setValues((current) => ({ ...current, tool_call_limit }))} />
       </>}
       {kind === "workflow" && <label className="field-label">Agent
         <select required value={values.agent_id} onChange={(e) => field("agent_id", e.target.value)}>

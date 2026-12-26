@@ -49,8 +49,13 @@ def _protect_windows_directory(directory: Path) -> None:
 
 @lru_cache
 def get_fernet() -> Fernet:
-    """Create a local key once, with access restricted to the current user."""
+    """Use the configured key, or create a protected key for local development."""
     try:
+        configured_key = os.environ.get("AIRFLOW_ENCRYPTION_KEY")
+        if configured_key is not None:
+            return Fernet(configured_key.encode())
+        if os.environ.get("AIRFLOW_ENV", "local").lower() not in {"local", "development", "test"}:
+            raise CredentialUnavailable()
         directory = KEY_FILE.parent
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
         if os.name == "nt":
@@ -76,6 +81,17 @@ def get_fernet() -> Fernet:
             KEY_FILE.chmod(0o600)
         return Fernet(key)
     except (OSError, ValueError, subprocess.SubprocessError, KeyError, StopIteration) as exc:
+        raise CredentialUnavailable() from exc
+
+
+def encrypt_value(value: str) -> str:
+    return get_fernet().encrypt(value.encode()).decode()
+
+
+def decrypt_value(value: str) -> str:
+    try:
+        return get_fernet().decrypt(value.encode()).decode()
+    except (InvalidToken, UnicodeError) as exc:
         raise CredentialUnavailable() from exc
 
 

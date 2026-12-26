@@ -2,25 +2,19 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, Check, ChevronDown, Circle, Menu, Plus, Server, X } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { FormDialog, type DialogState, type FormValues } from "@/components/form-dialog";
 import { RunDetail } from "@/components/run-detail";
 import { ProviderSettings } from "@/components/provider-settings";
+import { ToolsView } from "@/components/tool-views";
+import { ConnectionsView } from "@/components/composio-connections";
+import { MarketplaceView } from "@/components/composio-marketplace";
 import { AgentsView, ApprovalsView, navItems, Overview, RunsView, WorkflowsView, type View } from "@/components/studio-views";
 import { Button } from "@/components/ui/primitives";
-import { api, post, type Agent, type Approval, type Provider, type Run, type Workflow, type Workspace } from "@/lib/api";
+import { api, post, type Agent, type Approval, type Provider, type Run, type Workflow, type Workspace, type WorkspaceTool } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { agentReady, providerFor } from "@/lib/models";
-
-function StudioMark() {
-  return <span className="studio-mark" aria-hidden="true"><svg viewBox="0 0 36 36" fill="none">
-    <path d="M10 11.5h8a4 4 0 0 1 4 4v5a4 4 0 0 0 4 4h1M10 24.5h4a4 4 0 0 0 4-4v-5a4 4 0 0 1 4-4h4" stroke="white" strokeWidth="2.1" strokeLinecap="round" />
-    <rect x="7.5" y="8.5" width="6" height="6" rx="1.6" fill="white" />
-    <rect x="22.5" y="8.5" width="6" height="6" rx="1.6" fill="#D6C8FF" />
-    <rect x="7.5" y="21.5" width="6" height="6" rx="1.6" fill="#D6C8FF" />
-    <rect x="22.5" y="21.5" width="6" height="6" rx="1.6" fill="white" />
-  </svg></span>;
-}
 
 function parseLocation() {
   const params = new URLSearchParams(window.location.search);
@@ -43,11 +37,23 @@ export function Studio() {
       setView(location.view);
       setRunId(location.runId);
       setSelectedWorkspace(location.workspaceId || window.localStorage.getItem("studio.workspace") || "");
+      const url = new URL(window.location.href);
+      if (url.searchParams.get("new") === "workspace") {
+        setDialog({ kind: "workspace" });
+        url.searchParams.delete("new");
+        window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+      }
     };
     sync();
     window.addEventListener("popstate", sync);
     return () => window.removeEventListener("popstate", sync);
   }, []);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setMenuOpen(false); };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [menuOpen]);
   useEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => setNotice(""), 4000);
@@ -63,6 +69,10 @@ export function Studio() {
   });
   const providersQuery = useQuery({
     queryKey: ["providers", workspaceId], queryFn: () => api<Provider[]>(`/workspaces/${workspaceId}/providers`), enabled: !!workspaceId,
+  });
+  const toolsQuery = useQuery({
+    queryKey: ["tools", workspaceId], queryFn: () => api<WorkspaceTool[]>(`/workspaces/${workspaceId}/tools`),
+    enabled: !!workspaceId && dialog?.kind === "agent",
   });
   const workflowsQuery = useQuery({
     queryKey: ["workflows", workspaceId], queryFn: () => api<Workflow[]>(`/workspaces/${workspaceId}/workflows`), enabled: !!workspaceId,
@@ -81,6 +91,8 @@ export function Studio() {
   const runs = [...(runsQuery.data || [])].sort((a, b) => b.created_at.localeCompare(a.created_at));
   const approvals = approvalsQuery.data || [];
   const apiError = workspacesQuery.isError || (!!workspaceId && [agentsQuery, workflowsQuery, runsQuery, approvalsQuery, providersQuery].some((q) => q.isError));
+  const workspaceLoading = workspacesQuery.isLoading || (!!workspaceId &&
+    [agentsQuery, workflowsQuery, runsQuery, approvalsQuery, providersQuery].some((q) => q.isLoading));
 
   function updateLocation(nextView: View, nextRun = "", nextWorkspace = workspaceId) {
     const params = new URLSearchParams();
@@ -88,7 +100,7 @@ export function Studio() {
     if (nextRun) params.set("run", nextRun);
     if (nextWorkspace) params.set("workspace", nextWorkspace);
     const query = params.toString();
-    window.history.pushState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
+    window.history.pushState(null, "", `/workspace${query ? `?${query}` : ""}`);
     setView(nextView);
     setRunId(nextRun);
     setMenuOpen(false);
@@ -141,7 +153,9 @@ export function Studio() {
     } else if (dialog?.kind === "agent") {
       if (!values.instructions.trim() || !values.model.trim()) throw new Error("Instructions and model are required.");
       if (!providers.some((p) => p.provider === values.provider)) throw new Error("Choose a provider before saving this agent.");
-      const body = { name, instructions: values.instructions.trim(), provider: values.provider, model: values.model.trim() };
+      if (!Number.isInteger(values.tool_call_limit) || values.tool_call_limit < 1 || values.tool_call_limit > 20) throw new Error("Tool call limit must be between 1 and 20.");
+      const body = { name, instructions: values.instructions.trim(), provider: values.provider, model: values.model.trim(),
+        tool_ids: values.tool_ids, tool_call_limit: values.tool_call_limit };
       if (dialog.agent) await api<Agent>(`/agents/${dialog.agent.id}`, { method: "PATCH", body: JSON.stringify(body) });
       else await post<Agent>(`/workspaces/${workspaceId}/agents`, body);
       void client.invalidateQueries({ queryKey: ["agents", workspaceId] });
@@ -176,7 +190,7 @@ export function Studio() {
   return <div className="studio-shell">
     {menuOpen && <button className="sidebar-backdrop" aria-label="Close navigation" onClick={() => setMenuOpen(false)} />}
     <aside className={cn("sidebar", menuOpen && "sidebar-open")}>
-      <div className="brand"><StudioMark /><div><strong>Execution Studio</strong><small>Agent platform</small></div>
+      <div className="studio-brand"><Link href="/" aria-label="AirFlow home"><span className="studio-mark" aria-hidden="true" /><strong>AirFlow</strong></Link>
         <Button className="mobile-close" size="icon" variant="ghost" aria-label="Close navigation" onClick={() => setMenuOpen(false)}><X size={19} /></Button>
       </div>
       <div className="sidebar-content">
@@ -207,7 +221,7 @@ export function Studio() {
     </aside>
     <div className="main-area">
       <header className="topbar">
-        <Button className="mobile-menu" variant="ghost" size="icon" aria-label="Open navigation" onClick={() => setMenuOpen(true)}><Menu size={20} /></Button>
+        <Button className="mobile-menu" variant="ghost" size="icon" aria-label="Open navigation" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}><Menu size={20} /></Button>
         <div className="breadcrumbs"><span>Studio</span><span className="crumb-divider">/</span><strong>{currentLabel}</strong></div>
         <div className={cn("environment-status", apiError && "environment-offline")}><Circle size={8} fill="currentColor" />
           {workspacesQuery.isLoading ? "Connecting" : apiError ? "API offline" : "Local environment"}</div>
@@ -216,9 +230,14 @@ export function Studio() {
         {apiError && <div className="error-panel" role="alert"><AlertCircle size={18} /><span>Unable to load workspace data. Check that the API is running.</span>
           <Button variant="secondary" size="small" onClick={() => void client.invalidateQueries()}>Retry</Button></div>}
         {runId && view === "runs" ? <RunDetail key={runId} id={runId} workspaceId={workspaceId} workflows={workflows} back={() => updateLocation("runs")} /> :
+          view === "overview" && workspaceLoading ? <div className="loading-panel" role="status">Loading workspace…</div> :
+          view === "overview" && apiError ? null :
           view === "overview" ? <Overview {...common} /> :
           view === "workflows" ? <WorkflowsView {...common} /> :
           view === "agents" ? <AgentsView {...common} /> :
+          view === "tools" ? <ToolsView key={workspaceId} workspaceId={workspaceId} openWorkspace={openWorkspace} openConnections={() => updateLocation("connections")} /> :
+          view === "marketplace" ? <MarketplaceView key={workspaceId} workspaceId={workspaceId} openWorkspace={openWorkspace} openConnections={() => updateLocation("connections")} /> :
+          view === "connections" ? <ConnectionsView key={workspaceId} workspaceId={workspaceId} openWorkspace={openWorkspace} openTools={() => updateLocation("tools")} openMarketplace={() => updateLocation("marketplace")} openAgents={() => updateLocation("agents")} /> :
           view === "runs" ? <RunsView {...common} /> :
           view === "providers" ? <ProviderSettings key={workspaceId} workspaceId={workspaceId} providers={providers}
             loading={!!workspaceId && providersQuery.isLoading} error={providersQuery.isError}
@@ -228,7 +247,9 @@ export function Studio() {
       </main>
     </div>
     {dialog && <FormDialog key={`${dialog.kind}-${dialog.agent?.id || dialog.workflowId || "new"}`} state={dialog}
-      agents={agents} workflows={workflows} providers={providers} close={() => setDialog(null)} submit={submit} />}
+      agents={agents} workflows={workflows} providers={providers} tools={toolsQuery.data || []}
+      toolsLoading={toolsQuery.isLoading} toolsError={toolsQuery.isError} retryTools={() => void toolsQuery.refetch()}
+      close={() => setDialog(null)} submit={submit} />}
     {notice && <div className="toast" role="status"><Check size={16} />{notice}</div>}
   </div>;
 }

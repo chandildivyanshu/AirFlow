@@ -4,12 +4,16 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints
 
 from app.providers import DEFAULT_MODEL, DEFAULT_PROVIDER, PROVIDERS, ProviderName
+from app.workflow import CanvasLayout, WorkflowGraph
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 Instructions = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50000)
 ]
 RunInput = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50000)]
+ToolId = Annotated[str, StringConstraints(min_length=1, max_length=240)]
+ToolIds = Annotated[list[ToolId], Field(max_length=40)]
+ToolCallLimit = Annotated[int, Field(ge=1, le=20)]
 
 
 class Record(BaseModel):
@@ -28,6 +32,8 @@ class WorkspaceView(Record):
 
 
 class AgentCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     name: Name
     instructions: Instructions
     provider: ProviderName = DEFAULT_PROVIDER
@@ -36,13 +42,19 @@ class AgentCreate(BaseModel):
             PROVIDERS[data["provider"]].suggested_models[0] if "provider" in data else DEFAULT_MODEL
         )
     )
+    tool_ids: ToolIds = Field(default_factory=list)
+    tool_call_limit: ToolCallLimit = 5
 
 
 class AgentUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     name: Name | None = None
     instructions: Instructions | None = None
     provider: ProviderName | None = None
     model: Name | None = None
+    tool_ids: ToolIds | None = None
+    tool_call_limit: ToolCallLimit | None = None
 
 
 class AgentView(WorkspaceView):
@@ -50,6 +62,8 @@ class AgentView(WorkspaceView):
     instructions: str
     provider: str | None
     model: str
+    tool_ids: list[str]
+    tool_call_limit: int
 
 
 class CredentialCreate(BaseModel):
@@ -78,6 +92,17 @@ class WorkflowView(WorkspaceView):
     workspace_id: str
     agent_id: str
     definition: dict[str, Any]
+    draft_definition: WorkflowGraph
+    layout: CanvasLayout
+    published_version: int
+
+
+class WorkflowUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: Name | None = None
+    draft_definition: WorkflowGraph | None = None
+    layout: CanvasLayout | None = None
 
 
 class RunCreate(BaseModel):
@@ -115,6 +140,8 @@ class RunView(Record):
     id: str
     workspace_id: str
     workflow_id: str
+    workflow_definition: dict[str, Any]
+    workflow_version: int | None
     thread_id: str
     status: str
     input: str

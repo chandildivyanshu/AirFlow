@@ -3,8 +3,9 @@ import { Providers } from "@/components/providers";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Execution Studio",
+  title: "AirFlow",
   description: "A workspace for building and operating AI agent workflows.",
+  icons: { icon: { url: "/airflow-mark.svg", type: "image/svg+xml" } },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

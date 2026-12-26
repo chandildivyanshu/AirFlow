@@ -1,6 +1,6 @@
 import {
-  Activity, ArrowDownRight, ArrowRight, Bot, Check, CheckCircle2, CircleDot,
-  Clock3, FileText, GitBranch, Layers3, Play, PlugZap, Plus, ShieldCheck, Sparkles,
+  Activity, ArrowDownRight, ArrowRight, Bot, Check,
+  Cable, Clock3, Compass, FileText, GitBranch, Layers3, Play, PlugZap, Plus, ShieldCheck, Sparkles, Wrench,
   Workflow as WorkflowIcon, type LucideIcon,
 } from "lucide-react";
 import { Button, StatusBadge } from "@/components/ui/primitives";
@@ -9,11 +9,14 @@ import { elapsed, formatDate, type Agent, type Approval, type Provider, type Run
 import { cn } from "@/lib/utils";
 import { agentModelLabel, agentReady } from "@/lib/models";
 
-export type View = "overview" | "workflows" | "agents" | "runs" | "approvals" | "providers";
+export type View = "overview" | "workflows" | "agents" | "tools" | "marketplace" | "connections" | "runs" | "approvals" | "providers";
 export const navItems: { id: View; label: string; icon: LucideIcon }[] = [
   { id: "overview", label: "Overview", icon: Layers3 },
   { id: "workflows", label: "Workflows", icon: GitBranch },
   { id: "agents", label: "Agents", icon: Bot },
+  { id: "tools", label: "Tools", icon: Wrench },
+  { id: "marketplace", label: "Marketplace", icon: Compass },
+  { id: "connections", label: "Connections", icon: Cable },
   { id: "runs", label: "Run history", icon: Activity },
   { id: "approvals", label: "Approvals", icon: ShieldCheck },
   { id: "providers", label: "Providers", icon: PlugZap },
@@ -66,58 +69,67 @@ export function RunsTable({ runs, workflows, selectRun, compact = false }: {
 
 export function Overview(props: Common) {
   const { workspace, agents, workflows, runs, approvals, providers, navigate, openWorkspace, openAgent, openWorkflow, openRun, selectRun } = props;
-  const completed = runs.filter((r) => r.status === "completed").length;
-  const tokens = runs.reduce((total, r) => total + (r.usage?.total_tokens || 0), 0);
-  const metrics: { label: string; value: string | number; note: string; icon: LucideIcon; tone: string }[] = [
-    { label: "Total runs", value: runs.length, note: "All executions", icon: Activity, tone: "violet" },
-    { label: "Completed", value: completed, note: "Successful runs", icon: CheckCircle2, tone: "teal" },
-    { label: "Pending approvals", value: approvals.length, note: "Awaiting review", icon: ShieldCheck, tone: "amber" },
-    { label: "Tokens used", value: tokens.toLocaleString(), note: "Across all runs", icon: CircleDot, tone: "blue" },
-  ];
   const setup = [
-    { label: "Create workspace", description: "Give your work a home.", done: !!workspace, action: workspace ? () => navigate("overview") : openWorkspace },
+    { label: "Create workspace", description: "Give your work a home.", done: !!workspace, action: openWorkspace },
     { label: "Configure a provider", description: "Add a server-side API key.", done: providers.some((p) => p.configured), action: () => navigate("providers") },
     { label: "Add an agent", description: "Define its instructions and model.", done: agents.length > 0, action: agents.length ? () => navigate("agents") : () => openAgent() },
     { label: "Create a workflow", description: "Connect your agent to the template.", done: workflows.length > 0, action: workflows.length ? () => navigate("workflows") : openWorkflow },
     { label: "Run the workflow", description: "Start a manual execution.", done: runs.length > 0, action: openRun },
   ];
   const progress = setup.filter((step) => step.done).length;
+  const nextStep = setup.find((step) => !step.done);
+  const tokens = runs.reduce((total, run) => total + (run.usage?.total_tokens || 0), 0);
   return <>
-    <PageHeading eyebrow="Workspace overview" title="Execution overview"
-      description="Monitor your agents, workflows, and execution activity in one place."
+    <PageHeading eyebrow="Workspace / Overview" title="Workspace overview"
+      description="Your workflows and recent runs, in one place."
       action={<Button onClick={openRun}><Play size={16} fill="currentColor" />Run workflow</Button>} />
-    <div className="metric-grid">{metrics.map(({ label, value, note, icon: Icon, tone }) =>
-      <article className="metric-card" key={label}>
-        <div className="metric-top"><span>{label}</span><span className={cn("metric-icon", `tone-${tone}`)}><Icon size={18} /></span></div>
-        <strong>{value}</strong><small>{note}</small>
-      </article>)}</div>
-    <section className="panel blueprint-panel">
-      <div className="panel-header">
-        <div className="section-title"><span className="section-icon tone-violet"><WorkflowIcon size={19} /></span><div>
-          <div className="title-line"><h2>Workflow blueprint</h2><span className="template-tag">V1 template</span></div>
-          <p>The standard sequence for an agent execution.</p>
-        </div></div>
-        <Button variant="secondary" size="small" onClick={() => navigate("workflows")}>View workflows <ArrowRight size={15} /></Button>
-      </div>
-      <WorkflowVisual />
-      <div className="canvas-footer"><span><span className="tiny-dot" />Fixed sequence</span><span>5 nodes <span className="footer-separator">·</span> Human approval</span></div>
-    </section>
-    <div className="overview-bottom">
-      <section className="panel recent-panel">
-        <div className="panel-header"><div><h2>Recent activity</h2><p>Latest workflow executions.</p></div>
-          <Button variant="ghost" size="small" onClick={() => navigate("runs")}>View all <ArrowRight size={15} /></Button>
-        </div>
-        <RunsTable runs={runs.slice(0, 5)} workflows={workflows} selectRun={selectRun} compact />
+    <div className="overview-sections">
+      {nextStep && <section className="onboarding-panel" aria-labelledby="setup-title">
+        <div className="onboarding-top"><div><div className="eyebrow"><span />Setup guide</div>
+          <h2 id="setup-title">Getting started</h2><p>Set up your first workflow execution.</p></div>
+          <span className="progress-count">{progress} of {setup.length} complete</span></div>
+        <div className="setup-progress" role="progressbar" aria-label="Workspace setup" aria-valuemin={0} aria-valuemax={setup.length} aria-valuenow={progress}>
+          <span style={{ width: `${progress / setup.length * 100}%` }} /></div>
+        <div className="setup-list">{setup.map((step, index) => {
+          const label = <>
+            <span className={cn("step-number", step.done && "step-done")}>{step.done ? <Check size={13} /> : index + 1}</span>
+            <span><strong>{step.label}</strong><small>{step.description}</small></span>
+          </>;
+          return step === nextStep
+            ? <button className="setup-step setup-current" key={step.label} onClick={step.action}>{label}<ArrowRight className="step-arrow" size={15} /></button>
+            : <div className="setup-step setup-readonly" key={step.label}>{label}</div>;
+        })}</div>
+      </section>}
+      <section className="overview-section" aria-labelledby="overview-workflows">
+        <div className="overview-section-heading"><h2 id="overview-workflows">Workflows</h2>
+          <Button variant="ghost" size="small" onClick={() => navigate("workflows")}>View all <ArrowRight size={15} /></Button></div>
+        {workflows.length ? <div className="overview-rows">{workflows.slice(0, 5).map((workflow) =>
+          <button className="overview-row workflow-overview-row" key={workflow.id} onClick={() => navigate("workflows")}>
+            <span className="list-icon tone-violet"><GitBranch size={19} /></span>
+            <span className="list-copy"><strong>{workflow.name}</strong><small>Start → Agent → Approval → Save result → End</small></span>
+            <ArrowRight className="step-arrow" size={17} /></button>)}</div> :
+          <div className="overview-empty"><span className="list-icon tone-violet"><GitBranch size={19} /></span>
+            <div className="list-copy"><strong>No workflows yet</strong><small>Create a workflow when your agent is ready.</small></div>
+            <Button variant="secondary" size="small" onClick={openWorkflow}>Create workflow</Button></div>}
       </section>
-      <section className="panel setup-panel">
-        <div className="panel-header"><div><h2>Getting started</h2><p>Set up your first execution.</p></div><span className="progress-count">{progress}/4</span></div>
-        <div className="setup-progress"><span style={{ width: `${progress / setup.length * 100}%` }} /></div>
-        <div className="setup-list">{setup.map((step, index) => <button className="setup-step" key={step.label} onClick={step.action}>
-          <span className={cn("step-number", step.done && "step-done")}>{step.done ? <Check size={13} /> : index + 1}</span>
-          <span><strong>{step.label}</strong><small>{step.description}</small></span>
-          <ArrowRight className="step-arrow" size={15} />
-        </button>)}</div>
+      <section className="overview-section" aria-labelledby="overview-runs">
+        <div className="overview-section-heading"><h2 id="overview-runs">Recent runs</h2>
+          <Button variant="ghost" size="small" onClick={() => navigate("runs")}>View all <ArrowRight size={15} /></Button></div>
+        {runs.length ? <div className="overview-rows">{runs.slice(0, 5).map((run) =>
+          <button className="overview-row" key={run.id} onClick={() => selectRun(run.id)}>
+            <span className="list-icon tone-blue"><Activity size={19} /></span>
+            <span className="list-copy"><strong>Run #{run.id.slice(0, 8)}</strong>
+              <small>{workflows.find((workflow) => workflow.id === run.workflow_id)?.name || "Workflow"} · {formatDate(run.created_at)}</small></span>
+            <StatusBadge status={run.status} /><ArrowRight className="step-arrow" size={17} /></button>)}</div> :
+          <div className="overview-empty"><span className="list-icon tone-blue"><Activity size={19} /></span>
+            <div className="list-copy"><strong>No runs yet</strong><small>Your workflow executions will appear here.</small></div></div>}
       </section>
+      {runs.length > 0 && <div className="overview-totals" aria-label="Execution totals">
+        <span><strong>{runs.length}</strong> total {runs.length === 1 ? "run" : "runs"}</span>
+        <span><strong>{runs.filter((run) => run.status === "completed").length}</strong> completed</span>
+        <span><strong>{approvals.length}</strong> pending {approvals.length === 1 ? "approval" : "approvals"}</span>
+        <span><strong>{tokens.toLocaleString()}</strong> {tokens === 1 ? "token" : "tokens"} used</span>
+      </div>}
     </div>
   </>;
 }
@@ -155,10 +167,10 @@ export function AgentsView(props: Common) {
     <PageHeading eyebrow="Agent library" title="Agents" description="Configure reusable agents for your workspace workflows."
       action={<Button onClick={() => props.openAgent()}><Plus size={17} />Create agent</Button>} />
     <section className="panel list-panel">
-      <div className="panel-header"><div><h2>Workspace agents</h2><p>Instructions and model settings.</p></div><span className="count-tag">{props.agents.length} agents</span></div>
+      <div className="panel-header"><div><h2>Workspace agents</h2><p>Instructions, model settings, and tool access.</p></div><span className="count-tag">{props.agents.length} agents</span></div>
       {props.agents.length ? <div className="item-list">{props.agents.map((a) => <div className="list-item" key={a.id}>
         <span className="list-icon tone-violet"><Bot size={19} /></span>
-        <div className="list-copy"><strong>{a.name}</strong><small>{agentModelLabel(a, props.providers)} · {a.instructions}</small>
+        <div className="list-copy"><strong>{a.name}</strong><small>{agentModelLabel(a, props.providers)} · {a.tool_ids?.length || 0} tools · Up to {a.tool_call_limit ?? 5} calls</small><small>{a.instructions}</small>
           {!agentReady(a, props.providers) && <small className="setup-required">Setup required</small>}</div>
         <Button variant="secondary" size="small" onClick={() => props.openAgent(a)}>Edit</Button>
       </div>)}</div> : <div className="empty-state"><span className="empty-icon"><Bot size={22} /></span>

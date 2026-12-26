@@ -13,5 +13,6 @@ for name in (
     "MISTRAL_API_KEY",
     "OPENROUTER_API_KEY",
     "XAI_API_KEY",
+    "COMPOSIO_API_KEY",
 ):
     os.environ.pop(name, None)

@@ -107,6 +107,10 @@ class Settings(BaseSettings):
     mistral_api_key: SecretStr | None = None
     openrouter_api_key: SecretStr | None = None
     xai_api_key: SecretStr | None = None
+    composio_api_key: SecretStr | None = None
+    frontend_url: str = Field(
+        default="http://localhost:3000", validation_alias="AIRFLOW_FRONTEND_URL"
+    )
     cors_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
 
     @field_validator("database_url", mode="before")

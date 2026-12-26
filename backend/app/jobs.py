@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from dbos import DBOS, Queue, SetWorkflowID
 from sqlalchemy import select, text
 
+from app.composio_catalog import CHECK_INTERVAL_SECONDS, refresh_catalog
 from app.config import get_settings
 from app.db import SessionLocal, engine
 from app.models import Job
@@ -53,6 +54,7 @@ class Worker:
     def __init__(self) -> None:
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
+        self._catalog_thread: threading.Thread | None = None
         self._connection = None
 
     def _dispatch(self) -> None:
@@ -64,6 +66,15 @@ class Worker:
                 # Keep the outbox pending for retry and avoid logging connection secrets.
                 logger.warning("Job dispatch failed (%s); retrying", type(exc).__name__)
                 self._stop.wait(2)
+
+    def _refresh_catalog(self) -> None:
+        while not self._stop.is_set():
+            try:
+                refresh_catalog(self._stop)
+            except Exception as exc:
+                # Database and provider errors can contain secrets.
+                logger.warning("Catalog refresh failed (%s); retrying", type(exc).__name__)
+            self._stop.wait(CHECK_INTERVAL_SECONDS)
 
     def start(self) -> None:
         global _active_worker
@@ -102,9 +113,18 @@ class Worker:
                     target=self._dispatch, name="outbox-dispatcher", daemon=True
                 )
                 self._thread.start()
+                self._catalog_thread = threading.Thread(
+                    target=self._refresh_catalog, name="composio-catalog", daemon=True
+                )
+                self._catalog_thread.start()
                 self._connection = connection
                 _active_worker = self
             except BaseException:
+                self._stop.set()
+                if self._thread is not None and self._thread.is_alive():
+                    self._thread.join(timeout=15)
+                if self._catalog_thread is not None and self._catalog_thread.is_alive():
+                    self._catalog_thread.join()
                 try:
                     if dbos_created:
                         DBOS.destroy()
@@ -133,12 +153,16 @@ class Worker:
             try:
                 if self._thread is not None:
                     self._thread.join(timeout=15)
+                if self._catalog_thread is not None:
+                    # The fetch checks for shutdown between provider pages.
+                    self._catalog_thread.join()
                 DBOS.destroy(workflow_completion_timeout_sec=30)
             finally:
                 if self._connection is not None:
                     self._release_connection(self._connection, True)
                 self._connection = None
                 self._thread = None
+                self._catalog_thread = None
                 _active_worker = None
 
 

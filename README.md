@@ -1,8 +1,14 @@
-# Agent Execution Platform
+# AirFlow
 
-A local, single-user platform for running a reusable agent through a durable
-**Start → Agent → Approval → Save result → End** workflow. Approval resumes the
-run after the API and worker restart. Rejection ends it without saving.
+A local, single-user platform for configuring agents, connecting Composio
+toolkits and running a durable **Start → Agent → Approval → Save result → End**
+workflow. Approval resumes the run after the API and worker restart. Rejection
+ends it without saving.
+
+The next milestones complete the visual multi-agent builder, add persistent
+agent chat and introduce authenticated workspace ownership. See the
+[V2 architecture and requirements](docs/architecture-v2.md) and
+[ROADMAP.md](ROADMAP.md) for scope and delivery status.
 
 ## Local development
 
@@ -70,6 +76,11 @@ uv run python -m app.jobs
 Open http://127.0.0.1:3000. The API documentation is at
 http://127.0.0.1:8000/docs. The dashboard proxies requests to the API.
 
+The `/` route shows the AirFlow product overview. Open `/workspace` to use
+the dashboard, or select **Get started** to open the create-workspace dialog.
+This release is local and single-user. Authentication is not implemented, so
+keep the dashboard and API private and bound to loopback.
+
 Choose a provider and model when creating or editing an agent. The default is
 DeepSeek with `deepseek-flash`. Existing agents with an unrecognized provider
 must be updated before starting a new run. Model IDs are sent only to the
@@ -89,6 +100,28 @@ their environment source even if a workspace key is later added.
 
 Provider requests incur charges according to the selected provider's rates.
 Review the selected model and credential source before starting a run.
+
+## Tools and connections
+
+The workspace Tools page includes two local tools, Format JSON and Text
+statistics. Composio supplies the app toolkit catalog and manages account
+connections. Set `COMPOSIO_API_KEY` in `backend/.env` or the backend process
+environment to enable the marketplace. Restart the API and worker after
+changing the key. The key stays on the server and is never returned to the
+dashboard. Local tools remain available without it.
+
+Open the workspace marketplace, choose a toolkit, and connect the account
+through the authorization link. Refresh the connection after completing
+consent. Review the available tools before enabling them on an agent. Runs
+pin the agent's tool grants and check current grants and connection status
+before execution. Disconnecting revokes access in AirFlow. Tool arguments
+and results are not stored in playground history.
+
+Composio manages provider authorization and token refresh where supported.
+Available toolkits, authentication methods, scopes and tools depend on the
+Composio project and provider. AirFlow exposes read-only tools only. Review
+tool descriptions and permissions before granting access. See
+[Composio setup](backend/COMPOSIO.md) for configuration and limitations.
 
 Set `BACKEND_URL` in the frontend environment to change the API address.
 Business tables are managed by Alembic. The worker initializes its own DBOS

@@ -29,6 +29,7 @@ from app.models import (
     SavedResult,
     ToolOperation,
     Workflow,
+    WorkflowVersion,
     Workspace,
     new_id,
     utc_now,
@@ -52,9 +53,12 @@ from app.schemas import (
     WorkspaceCreate,
     WorkspaceView,
 )
-from app.services import add_event, workflow_definition
+from app.services import add_event, workflow_definition, workflow_view
+from app.tools_api import router as tools_router
+from app.tools_api import validate_tool_ids
 
-app = FastAPI(title="Agent Execution Platform", version="0.1.0")
+app = FastAPI(title="AirFlow", version="0.1.0")
+app.include_router(tools_router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=get_settings().cors_origins,
@@ -139,6 +143,8 @@ def run_view(session: Session, run: Run) -> RunView:
         id=run.id,
         workspace_id=run.workspace_id,
         workflow_id=run.workflow_id,
+        workflow_definition=run.snapshot.get("workflow", {}).get("definition", {}),
+        workflow_version=run.snapshot.get("workflow", {}).get("version"),
         thread_id=run.thread_id,
         status=run.status,
         input=run.input,
@@ -248,6 +254,7 @@ def list_agents(workspace_id: str, session: Session = SessionDep):
 def create_agent(workspace_id: str, body: AgentCreate, session: Session = SessionDep):
     require(session, Workspace, workspace_id)
     validate_agent_model(body.provider, body.model)
+    validate_tool_ids(session, workspace_id, body.tool_ids)
     agent = Agent(workspace_id=workspace_id, **body.model_dump())
     session.add(agent)
     session.commit()
@@ -263,6 +270,8 @@ def get_agent(agent_id: str, session: Session = SessionDep):
 def update_agent(agent_id: str, body: AgentUpdate, session: Session = SessionDep):
     agent = require(session, Agent, agent_id)
     changes = body.model_dump(exclude_none=True)
+    if "tool_ids" in changes:
+        validate_tool_ids(session, agent.workspace_id, changes["tool_ids"])
     if "provider" in changes and changes["provider"] != agent.provider and "model" not in changes:
         raise HTTPException(status_code=422, detail="Select a model for the new provider")
     if agent.provider is None and ("provider" in changes or "model" in changes):
@@ -281,9 +290,10 @@ def update_agent(agent_id: str, body: AgentUpdate, session: Session = SessionDep
 @app.get("/api/workspaces/{workspace_id}/workflows", response_model=list[WorkflowView])
 def list_workflows(workspace_id: str, session: Session = SessionDep):
     require(session, Workspace, workspace_id)
-    return session.scalars(
+    workflows = session.scalars(
         select(Workflow).where(Workflow.workspace_id == workspace_id).order_by(Workflow.created_at)
     ).all()
+    return [workflow_view(workflow) for workflow in workflows]
 
 
 @app.post("/api/workspaces/{workspace_id}/workflows", response_model=WorkflowView, status_code=201)
@@ -299,13 +309,19 @@ def create_workflow(workspace_id: str, body: WorkflowCreate, session: Session = 
         definition=workflow_definition(),
     )
     session.add(workflow)
+    session.flush()
+    session.add(
+        WorkflowVersion(
+            workflow_id=workflow.id, version=1, name=workflow.name, definition=workflow.definition
+        )
+    )
     session.commit()
-    return workflow
+    return workflow_view(workflow)
 
 
 @app.get("/api/workflows/{workflow_id}", response_model=WorkflowView)
 def get_workflow(workflow_id: str, session: Session = SessionDep):
-    return require(session, Workflow, workflow_id)
+    return workflow_view(require(session, Workflow, workflow_id))
 
 
 @app.post("/api/workflows/{workflow_id}/runs", response_model=RunView, status_code=201)
@@ -313,6 +329,12 @@ def create_run(workflow_id: str, body: RunCreate, session: Session = SessionDep)
     workflow = require(session, Workflow, workflow_id)
     agent = require(session, Agent, workflow.agent_id)
     validate_agent_model(agent.provider, agent.model)
+    try:
+        validate_tool_ids(session, workflow.workspace_id, agent.tool_ids)
+    except HTTPException:
+        raise HTTPException(
+            status_code=409, detail="An agent tool is no longer available. Update its tools first."
+        ) from None
     reference = credential_reference(session, workflow.workspace_id, agent.provider)
     if reference is None:
         raise HTTPException(
@@ -330,6 +352,7 @@ def create_run(workflow_id: str, body: RunCreate, session: Session = SessionDep)
             "workflow": {
                 "id": workflow.id,
                 "name": workflow.name,
+                "version": workflow.published_version,
                 "definition": workflow.definition,
             },
             "agent": {
@@ -338,6 +361,8 @@ def create_run(workflow_id: str, body: RunCreate, session: Session = SessionDep)
                 "instructions": agent.instructions,
                 "provider": agent.provider,
                 "model": agent.model,
+                "tool_ids": agent.tool_ids,
+                "tool_call_limit": agent.tool_call_limit,
             },
         },
         input=body.input,

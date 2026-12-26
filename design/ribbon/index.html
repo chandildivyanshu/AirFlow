@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f5ee">
+  <title>AirFlow — Agent work in full flow</title>
+  <link rel="icon" href="logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" class="symbol-library" aria-hidden="true">
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.4 15.4 4.6 4.6"/></symbol>
+    <symbol id="i-write" viewBox="0 0 24 24"><path d="M4 20h16M6 15.8l.8-3.6L16.5 2.5l4 4-9.7 9.7-3.6.8zM14.5 4.5l4 4"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/><path d="M20 12a8 8 0 1 1-4-7"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+    <symbol id="i-flow" viewBox="0 0 24 24"><rect x="2" y="3" width="7" height="6" rx="1"/><rect x="15" y="15" width="7" height="6" rx="1"/><path d="M9 6h6a3 3 0 0 1 3 3v6"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M20 12H5m6-6-6 6 6 6"/></symbol>
+  </svg>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="#home" aria-label="AirFlow home">
+        <img src="logo.svg" alt="" width="40" height="40"><span>AirFlow</span>
+      </a>
+      <nav class="main-nav" aria-label="Main navigation">
+        <a href="#home" data-nav="home">Product</a>
+        <a href="#workflow" data-nav="workflow">Workflow</a>
+        <a href="#workspace" data-nav="workspace">Workspace</a>
+      </nav>
+      <div class="auth-nav">
+        <button class="text-button" data-auth="login">Log in</button>
+        <button class="small-primary" data-auth="signup">Sign up <span aria-hidden="true">↗</span></button>
+      </div>
+    </div>
+  </header>
+
+  <main id="landing" class="landing">
+    <section class="hero-intro page-width">
+      <div class="hero-title">
+        <div class="eyebrow"><span class="eyebrow-rule"></span> Agent execution platform</div>
+        <h1>Agent work,<br>in full flow<span class="blue">.</span></h1>
+      </div>
+      <div class="hero-copy">
+        <p>Connect AI agents, watch each step run, and approve the final draft before it goes out.</p>
+        <div class="hero-actions">
+          <a class="primary" href="#workspace">Explore workspace <svg class="icon"><use href="#i-arrow"/></svg></a>
+          <a class="under-link" href="#workflow">View workflow <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+    </section>
+    <section class="flow-study" aria-label="Interactive workflow illustration">
+      <div class="study-top page-width">
+        <span><span class="figure-number">FIG. 01</span> <span class="figure-divider"></span> Workflow in motion</span>
+        <span class="study-hint">Select a step to inspect <span aria-hidden="true">↘</span></span>
+      </div>
+      <div class="study-art">
+        <svg id="flow-lines" class="flow-lines" viewBox="0 0 1440 350" preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="line-ink" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stop-color="#2753f6" stop-opacity=".05"/>
+              <stop offset=".16" stop-color="#2250ec" stop-opacity=".66"/>
+              <stop offset=".48" stop-color="#1644ed" stop-opacity=".9"/>
+              <stop offset=".78" stop-color="#2953f6" stop-opacity=".65"/>
+              <stop offset="1" stop-color="#3862ff" stop-opacity=".05"/>
+            </linearGradient>
+          </defs>
+          <g id="line-field"></g>
+        </svg>
+        <a class="step-node node-research" href="#workflow" data-step="0">
+          <span class="node-icon"><svg class="icon"><use href="#i-search"/></svg></span>
+          <span><small>01 / Agent</small><strong>Research</strong></span>
+        </a>
+        <a class="step-node node-write" href="#workflow" data-step="1">
+          <span class="node-icon"><svg class="icon"><use href="#i-write"/></svg></span>
+          <span><small>02 / Agent</small><strong>Write</strong></span>
+        </a>
+        <a class="step-node node-approval" href="#run" data-step="2">
+          <span class="node-icon"><svg class="icon"><use href="#i-check"/></svg></span>
+          <span><small>03 / Human review</small><strong>Approval</strong></span>
+        </a>
+      </div>
+      <div class="study-bottom page-width">
+        <span class="study-caption">Weekly research brief</span>
+        <a href="#run">Inspect run #1042 <span aria-hidden="true">↗</span></a>
+      </div>
+    </section>
+    <section class="below-fold page-width">
+      <div class="section-index">01 / Workspace</div>
+      <div><h2>Every step in view.</h2><p>Move from the workflow canvas to the run inspector and see exactly where work stands.</p></div>
+      <a class="under-link" href="#workspace">Open workspace <span aria-hidden="true">↗</span></a>
+    </section>
+  </main>
+
+  <main id="app-view" class="app-view" hidden>
+    <aside class="sidebar">
+      <div class="sidebar-label">Workspace</div>
+      <nav aria-label="Workspace navigation">
+        <a href="#workspace" data-app-nav="workspace"><svg class="icon"><use href="#i-grid"/></svg> Overview</a>
+        <a href="#workflow" data-app-nav="workflow"><svg class="icon"><use href="#i-flow"/></svg> Workflows</a>
+        <a href="#run" data-app-nav="run"><svg class="icon"><use href="#i-clock"/></svg> Runs</a>
+      </nav>
+      <a class="back-product" href="#home"><svg class="icon"><use href="#i-back"/></svg> Product overview</a>
+    </aside>
+    <div id="app-content" class="app-content"></div>
+  </main>
+  <dialog id="auth-dialog">
+    <button class="close-dialog" aria-label="Close dialog"><svg class="icon"><use href="#i-close"/></svg></button>
+    <div class="eyebrow"><span class="eyebrow-rule"></span> AirFlow preview</div>
+    <h2 id="dialog-title"></h2>
+    <p>This concept is a local preview. Explore the sample workspace to see how workflows and runs fit together.</p>
+    <a class="primary" href="#workspace">Open demo workspace <svg class="icon"><use href="#i-arrow"/></svg></a>
+  </dialog>
+  <script src="app.js"></script>
+</body>
+</html>

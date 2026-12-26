@@ -17,6 +17,7 @@ from app.llm import CompletionError, complete
 from app.models import Approval, NodeExecution, Run, SavedResult, ToolOperation
 from app.providers import validate_model
 from app.services import add_event
+from app.tool_runtime import ToolRuntimeError, run_with_tools
 from app.workflow import WorkflowDefinition
 
 GRAPH_RECURSION_LIMIT = 12
@@ -81,7 +82,11 @@ def _finish_node(run_id: str, node: str, detail: dict[str, Any] | None = None) -
 
 
 def _invoke_agent(
-    snapshot: dict[str, Any], prompt: str, workspace_id: str
+    snapshot: dict[str, Any],
+    prompt: str,
+    workspace_id: str,
+    run_id: str | None = None,
+    node: str = "agent",
 ) -> tuple[str, dict[str, Any]]:
     agent = snapshot["agent"]
     model = agent["model"]
@@ -95,8 +100,22 @@ def _invoke_agent(
         if not isinstance(reference, str):
             raise CredentialUnavailable()
         key = resolve_credential(provider, workspace_id, reference)
+        if agent.get("tool_ids"):
+            if run_id is None:
+                raise ToolRuntimeError("Tool execution requires a durable run.")
+            return run_with_tools(
+                run_id,
+                node,
+                snapshot,
+                workspace_id,
+                provider,
+                model,
+                key,
+                agent["instructions"],
+                prompt,
+            )
         return complete(provider, model, key, agent["instructions"], prompt)
-    except (CredentialUnavailable, CompletionError) as exc:
+    except (CredentialUnavailable, CompletionError, ToolRuntimeError) as exc:
         raise ExecutionError(str(exc)) from None
 
 
@@ -117,7 +136,7 @@ def _agent_node(state: RunState, node: str) -> RunState:
         snapshot, prompt, workspace_id = run.snapshot, run.input, run.workspace_id
     # Reuse the persisted model output if recovery occurs before the graph checkpoint.
     if output is None:
-        output, usage = _invoke_agent(snapshot, prompt, workspace_id)
+        output, usage = _invoke_agent(snapshot, prompt, workspace_id, run_id, node)
         with SessionLocal.begin() as session:
             run = _locked_run(session, run_id)
             run.output, run.usage = output, usage

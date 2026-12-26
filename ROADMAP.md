@@ -1,8 +1,8 @@
-# Managed AI Agent Execution Platform
+# AirFlow
 
 Build reusable agents, grant them access to selected tools, connect them in visual workflows, and run those workflows manually or automatically.
 
-**Current target — V1.** Start with one agent and one workflow. Each version ends with a working demo. Later versions are a backlog, and their scope can change.
+**Current target — V2.15.** Finish the sequential workflow builder, then add durable agent chat and user isolation. Keep the application private until authentication and isolation are verified. See [V2 architecture and requirements](docs/architecture-v2.md).
 
 ## V1 — Run one workflow and resume after restart
 
@@ -48,78 +48,142 @@ After the V1 demo passes, deploy minimal V1 to the platform the user selects. Ke
 
 ## V2 — Redesign the product and build reusable workflows visually
 
-### Frontend redesign
+### V2.1 — Establish AirFlow identity
 
-- [ ] Review complete product flows on [Screenrove](https://screenrove.com/) and study [Linear's interface redesign](https://linear.app/now/how-we-redesigned-the-linear-ui). Compare two original visual directions using the same realistic workflow and run data before choosing one.
-- [ ] Prototype the workspace home, workflow editor and live run inspector together. Review the prototypes with the user before rolling out the design.
-- [ ] Define typography, spacing, color, icons, focus states and motion. Build shared navigation, forms, tables and panels. Avoid decorative metrics, repetitive cards and unnecessary effects.
-- [ ] Redesign onboarding, workspace and project navigation, agents, providers, workflows, playground, history, approvals and settings. Include empty, loading, error and permission states.
-- [ ] Let users switch from editing a workflow to watching a run on the same canvas. Inspect a step's inputs, output, latency and token usage without losing the current zoom or selection.
-- [ ] Verify responsive layouts, keyboard navigation, contrast and reduced motion. Test the journey from an empty workspace to the first approved result and recovery from a failed run.
+- [x] Use the AirFlow name and wing symbol for the wordmark and favicon.
+- [x] Review the landing page and workspace design directions with the user before rollout.
 
-### Workflow and workspace capabilities
+### V2.2 — Apply the approved interface
 
-- [ ] Add Clerk authentication, workspace membership and tenant isolation before shared deployment. Test cross-workspace access denial across APIs, workers and event streams.
-- [ ] Organize projects under workspaces. Reuse agents and connections across projects within a workspace.
-- [ ] Add connection testing and role-based credential management before shared deployment. Keep secrets out of workflow JSON, prompts, checkpoints and logs.
-- [ ] Use React Flow to create, edit and save sequential workflows with Start, Agent, Tool, Approval and End nodes.
-- [ ] Separate canvas layout from execution configuration. Validate edges, reachability, input types and allowed node types. Reject cycles initially.
-- [ ] Support structured outputs, field mapping, drafts and published versions. Recheck live permissions on resume.
+- [x] Build a landing page with a scroll driven introduction and an interactive five-step workflow walkthrough. Link to the workspace and workspace creation.
+- [x] Use lightweight SVG and CSS motion, preserve native scrolling and keep the diagram available with reduced motion.
+- [x] Prototype the workspace home, workflow editor and live run inspector together and review them with the user.
+- [x] Redesign onboarding, workspace navigation, agents, providers, workflows, playground, history and approvals, including empty, loading and error states.
+- [ ] Finish responsive, keyboard, contrast and reduced motion checks across the journey to the first approved result and recovery from a failed run.
 
-**V2 demo** — Build two workflows using the same agent. Edit the agent while a run is paused and verify the existing run retains its original configuration.
+### V2.3 — Define tools and connections architecture
 
-## V3 — Connect MCP tools and coordinate multiple agents
+- [x] Add workspace connections, discovered tool schemas, agent grants and invocation records. Encrypt connection credentials and keep them outside prompts and workflow definitions.
+- [x] Define the permission checks and tool interface for basic read-only actions. External write actions and their approval policies remain future work.
 
-- [ ] Connect one approved remote MCP service over HTTP. Test authentication, discover tools and select allowed tools per agent.
-- [ ] Enforce workspace ownership, tool permissions and approval policies on every invocation. Start with read-only access.
-- [ ] Add parallel branches, explicit joins and conditions using validated operators. Define what happens when a branch fails.
-- [ ] Add run-wide token, cost, time, concurrency and tool-call limits. Bound context with explicit input mapping and LangChain middleware.
-- [ ] Add cooperative pause, resume and cancellation. Retry transient failures with limits. Record tool operations and reconcile uncertain external writes before retrying.
+### V2.4 — Discover MCP tools
 
-**V3 demo** — Two agents independently examine input, a third consolidates their findings, and a human approves a specific action. Verify a disallowed tool cannot run.
+- [x] Connect the public Microsoft Learn MCP service over HTTP and verify live tool discovery.
+- [x] Store discovered tools under their connection and workspace, with refresh and failure handling.
+- [ ] Verify a live authenticated custom MCP connection. Credential handling has automated coverage.
 
-## V4 — Automate and operate workflows
+### V2.5 — Test tools and manage permissions
 
-- [ ] Publish versioned workflows through scoped API keys, signed webhooks and schedules with time zones.
-- [ ] Deduplicate trigger deliveries, limit concurrent runs and define missed-schedule behavior.
-- [ ] Add notifications, audit history, cost reporting and redacted Langfuse traces.
-- [ ] Expand the LiteLLM provider catalog and add workspace spending controls.
-- [ ] Harden the existing deployment with migration, backup, restore and worker recovery checks.
-- [ ] Cover critical browser flows with Playwright and run automated checks through GitHub Actions.
+- [x] Add a connection and tool playground for read-only calls with inputs, outputs, errors and invocation history.
+- [x] Verify a live read-only Microsoft Learn query.
+- [x] Let users grant selected tools to agents and enforce workspace ownership and grants on invocation.
 
-**V4 demo** — Run a scheduled report and invoke a workflow through an authenticated endpoint. Replay a webhook and verify it creates only one run.
+### V2.6 — Enable agent tool calling
 
-## V5 — Extend based on real usage
+- [x] Allow agents to call granted read-only tools with validated inputs, bounded iterations and recorded tool operations.
+- [x] Recheck live grants and tool schemas before execution and when resuming recorded tool operations.
+- [x] Cover the DeepSeek model tool calling exchange with simulated responses in automated tests. A paid live model call was not performed.
 
-- [ ] Add opt-in long-term memory through LangGraph Store, with tenant scoping, retention and deletion controls.
-- [ ] Add pgvector for semantic retrieval, document ingestion and Cloudflare R2 for files when needed.
-- [ ] Evaluate custom remote MCP onboarding with network isolation, destination validation and OAuth controls before opening a marketplace.
-- [ ] Explore subworkflows, dynamic delegation, integration events and DeepEval evaluations.
+### V2.7–V2.10 — Workflow and deployment groundwork
 
-**V5 decision** — Pick one extension that solves a measured user problem and define its acceptance test before implementation.
+- [x] Add React Flow, draft layout storage and a version 2 graph schema with sequential path validation.
+- [x] Add workflow version storage and migration groundwork.
+- [ ] Connect the visual editor to draft saving, validation and publication. The current UI and runtime still use the fixed template.
+- [ ] Complete multi-agent execution, per-node outputs and immutable run snapshots.
+- [ ] Add authentication and workspace ownership before shared deployment. Revised delivery is tracked in V2.17.
+
+### V2.11 — AirFlow MCP Marketplace
+
+- [x] Add a searchable marketplace backed by the official MCP Registry and a separate operator-reviewed catalog. Keep registry listings browse-only until reviewed.
+- [x] Add workspace OAuth connections with PKCE, encrypted credentials, token refresh and reconnect handling. Keep tokens out of browser responses and agent context.
+- [x] Connect marketplace entries to tool discovery, agent grants and connection management.
+- [ ] Verify a live OAuth integration using a registered client and a trusted server configuration. Test token rotation and restart against the selected provider before shared deployment.
+
+**Marketplace demo** — Sync the registry, connect a reviewed server, grant a discovered tool to an agent and run it. Verify expired or revoked authorization requests reconnection and unreviewed listings cannot connect.
+
+### V2.12 — Curated discovery and automatic OAuth
+
+- [x] Replace bulk registry synchronization with 25 curated catalog entries and on-demand official registry search. Search results are not stored.
+- [x] Discover OAuth metadata and use client metadata or dynamic registration where supported. Encrypt client credentials and tokens and retain refresh and reconnect handling.
+- [x] Require explicit review of unfamiliar tools before agent access and invalidate review when tool metadata changes.
+- [ ] Verify a live provider login and tool review locally. Providers without compatible automatic registration still require operator configuration.
+
+**Catalog note** — Curated entries are editorial selections. The directory-based update below adds vendor and directory provenance.
+
+### V2.13 — Vendor-official directory catalog
+
+- [x] Refresh the curated catalog using the MCP Servers official directory and vendor documentation.
+- [x] Connect supported hosted endpoints through the existing OAuth flow. Keep local-only or unsupported entries browse-only.
+- [x] Label on-demand registry results as publisher-unverified and preserve existing connections.
+- [ ] Verify a live provider login locally after applying migrations.
+
+### V2.14 — Managed integrations with Composio
+
+- [x] Choose Composio-managed connections and tool actions for the personal project. The custom MCP marketplace and OAuth implementation are superseded.
+- [x] Replace the custom connector UI and backend with Composio toolkits, account linking and scoped tool execution.
+- [x] Cache the native toolkit catalog in PostgreSQL for 24 hours. Refresh in the worker and retain the previous catalog if refresh fails.
+- [ ] Verify a real connection using a Composio project key. Keep AirFlow's agent grants, limits and execution history.
+
+Retain historical Alembic revisions so existing databases can upgrade. Legacy connection records are not automatically converted to Composio accounts.
+
+## Remaining V2 delivery
+
+The completed and superseded marketplace work above is retained for history.
+Composio is the active integration path. Current design decisions and research
+are in [V2 architecture and requirements](docs/architecture-v2.md).
+
+### V2.15 — Sequential visual workflows
+
+- [ ] Build an editable React Flow canvas with Start, Agent, Approval, Save result and End nodes.
+- [ ] Save drafts and layout separately. Validate the single path, agent ownership, input mappings and approval before saving a result.
+- [ ] Publish immutable versions and run a selected published version with an input.
+- [ ] Compile the validated graph in LangGraph. Snapshot each agent and track outputs and usage per node.
+- [ ] Show node status, tool activity and output in the run inspector. Verify approval, rejection and restart recovery with two agents.
+
+### V2.16 — Durable agent chat
+
+- [ ] Add a chat screen with agent selection, conversation list and message history.
+- [ ] Store conversations and ordered messages in Neon. Link each turn to a durable run and prevent duplicate submissions.
+- [ ] Reuse agent grants, tool limits, checkpoints and run events. Start with status and final-response streaming.
+- [ ] Bound the history sent to the model. Test reload, failed turns and worker restart.
+
+### V2.17 — Sign-in and isolation
+
+- [ ] Add Clerk sign-in to Next.js and verify sessions in FastAPI.
+- [ ] Associate personal workspaces with verified users. Enforce ownership across resources, streams and credentials.
+- [ ] Restrict chat history to its owner and define a safe migration path for existing local data.
+- [ ] Test cross-user access denial and authenticated run streaming before enabling shared deployment.
+
+### V2.18 — Portfolio demo and release checks
+
+- [ ] Demonstrate agent setup, a Composio read-only tool, a two-agent workflow and chat.
+- [ ] Verify approval recovery, permission changes, bounded usage, keyboard access and error states.
+- [ ] Document setup and deployment configuration. Choose a host with the user before deploying.
+
+## Later backlog
+
+- Add conditional paths or parallel joins only after sequential workflows are reliable.
+- Add approved external write actions with idempotency and reconciliation before retries.
+- Consider one authenticated API, signed webhook or scheduled trigger as a separate milestone.
+- Add document retrieval with pgvector only when a concrete use case needs semantic search.
+- Consider cross-conversation memory, team workspaces, custom MCP connections and delegation after the core demo.
 
 ## Architecture decisions
 
 | Area | Choice |
 | --- | --- |
-| Application | Modular monolith with one development command for the API and worker, plus a separate frontend terminal |
-| Frontend | Next.js, TypeScript, Tailwind CSS, shadcn/ui and npm |
-| Editor | React Flow, Zustand for canvas state, TanStack Query for API state |
+| Application | Modular monolith with one API and worker startup command |
+| Frontend | Next.js, TypeScript, Tailwind CSS and npm |
+| Editor | React Flow for canvas interactions, backend validation for execution |
 | Backend | FastAPI, Pydantic, SQLAlchemy, Alembic and uv |
-| Persistence | Neon PostgreSQL for the app, checkpoints and DBOS. Automated tests use isolated databases. |
-| Agents and tools | LiteLLM for model calls, LangChain and FastMCP for future tool integrations |
-| Workflow runtime | LangGraph handles routing, interrupts, state and PostgreSQL checkpoints |
-| Background jobs | DBOS handles queueing, worker recovery and scheduling |
-| Monitoring | Application-owned execution events over SSE, optional Langfuse traces |
+| Persistence | Neon PostgreSQL for application data, chat history, checkpoints and jobs |
+| Agents and tools | LiteLLM for models, Composio for managed toolkits and connections |
+| Runtime | LangGraph for routing, interrupts and checkpoints, DBOS for background jobs |
+| Identity | Clerk sessions with application-owned workspace authorization |
+| Monitoring | Persisted run events over SSE, optional tracing later |
+| Retrieval | pgvector deferred until semantic retrieval is needed |
 
-Keep business records separate from framework-managed checkpoint and job tables. DBOS jobs advance a graph to its next stopping point. Avoid duplicating node orchestration in DBOS. Checkpoints alone cannot guarantee exactly-once external writes.
-
-### Data model as features arrive
-
-- **V1** — Workspaces, agents, workflow definitions, immutable run snapshots, executions, node executions, events, approvals and tool operations.
-- **V2–V3** — Memberships, projects, agent and workflow versions, connections, encrypted credentials, discovered tools and permissions.
-- **V4–V5** — Triggers, API keys, usage records, audit logs, memory namespaces and documents.
-
-### Scope boundaries
-
-No arbitrary uploaded code, executable condition expressions or user-provided shell commands. Avoid extra queues, microservices and vector infrastructure until a demonstrated need arises. Use PR review, research reports and customer support as sample workflows while keeping the runtime generic.
+Keep business records separate from framework-managed checkpoint and job tables.
+Chat transcripts are application records. Checkpoints support execution recovery.
+No arbitrary uploaded code, executable condition expressions or user-provided shell
+commands. Keep the application private until authentication and isolation pass.

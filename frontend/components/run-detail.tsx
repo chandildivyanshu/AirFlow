@@ -8,6 +8,13 @@ import { DetailIcon, PageHeading } from "@/components/studio-views";
 import { WorkflowVisual } from "@/components/workflow-visual";
 import { api, elapsed, formatDate, post, type ExecutionEvent, type Run, type Workflow } from "@/lib/api";
 
+function callInput(input: unknown) {
+  if (input && typeof input === "object" && "kind" in input && input.kind === "agent_tool" && "arguments" in input) {
+    return input.arguments;
+  }
+  return input;
+}
+
 export function RunDetail({ id, workspaceId, workflows, back }: {
   id: string; workspaceId: string; workflows: Workflow[]; back: () => void;
 }) {
@@ -17,7 +24,8 @@ export function RunDetail({ id, workspaceId, workflows, back }: {
   const query = useQuery({
     queryKey: ["run", id],
     queryFn: () => api<Run>(`/runs/${id}`),
-    refetchInterval: (q) => ["queued", "running"].includes(q.state.data?.status || "") ? 8000 : false,
+    refetchInterval: (q) => ["queued", "running"].includes(q.state.data?.status || "") ||
+      (q.state.data?.status === "awaiting_approval" && q.state.data.approvals?.some((approval) => !!approval.decision)) ? 8000 : false,
   });
   useEffect(() => {
     const stream = new EventSource(`/api/runs/${id}/events`);
@@ -51,6 +59,7 @@ export function RunDetail({ id, workspaceId, workflows, back }: {
   if (query.isError || !query.data) return <div className="error-panel" role="alert">Unable to load this run. <Button variant="secondary" size="small" onClick={() => void query.refetch()}>Retry</Button></div>;
   const run = query.data;
   const workflow = workflows.find((w) => w.id === run.workflow_id);
+  const recordedDecision = run.approvals?.find((approval) => approval.decision)?.decision;
   return <>
     <button className="back-link" onClick={back}><ArrowLeft size={16} />Back to run history</button>
     <PageHeading eyebrow={`Run #${id.slice(0, 8)}`} title={workflow?.name || "Run details"}
@@ -76,10 +85,10 @@ export function RunDetail({ id, workspaceId, workflows, back }: {
       <div className="section-title"><span className="section-icon tone-amber"><ShieldCheck size={20} /></span>
         <div><h2>Approval required</h2><p>Review the proposed response below before saving it.</p></div></div>
       <div className="approval-output"><strong>Proposed output</strong><pre className="text-content">{run.output || "No output available yet."}</pre></div>
-      <div className="approval-actions">
+      {recordedDecision ? <p className="decision-recorded" role="status">Decision recorded. The workflow is resuming.</p> : <div className="approval-actions">
         <Button variant="secondary" disabled={decision.isPending} onClick={() => decision.mutate("reject")}><X size={16} />Reject</Button>
         <Button disabled={decision.isPending} onClick={() => decision.mutate("approve")}><Check size={16} />Approve and save</Button>
-      </div>
+      </div>}
       {decision.isError && <div className="form-error" role="alert">{decision.error.message}</div>}
     </section>}
     <div className="detail-grid">
@@ -90,14 +99,16 @@ export function RunDetail({ id, workspaceId, workflows, back }: {
         <pre className="text-content">{run.output || "No output available yet."}</pre>
         {run.error && <div className="form-error" role="alert">{run.error}</div>}</section>}
     </div>
-    {run.tool_operations.length > 0 && <section className="panel list-panel"><div className="panel-header"><div><h2>Tool operations</h2><p>Actions recorded for this execution.</p></div></div>
-      <div className="item-list">{run.tool_operations.map((operation) => <div className="tool-entry" key={operation.id}>
+    <section className="panel list-panel"><div className="panel-header"><div><h2>Tool calls</h2><p>Inputs and outputs recorded for this execution.</p></div>
+      <span className="count-tag">{run.tool_operations.length} calls</span></div>
+      {run.tool_operations.length > 0 ? <div className="item-list">{run.tool_operations.map((operation) => <div className="tool-entry" key={operation.id}>
         <div className="list-item"><div className="list-copy"><strong>{operation.tool}</strong><small>{formatDate(operation.created_at)}</small></div><StatusBadge status={operation.status} /></div>
-        <details><summary>Inspect operation</summary><div className="operation-data">
-          <div><strong>Input</strong><pre className="text-content">{JSON.stringify(operation.input, null, 2) ?? "—"}</pre></div>
+        <details><summary>Inspect call</summary><div className="operation-data">
+          <div><strong>Arguments</strong><pre className="text-content">{JSON.stringify(callInput(operation.input), null, 2) ?? "—"}</pre></div>
           <div><strong>Output</strong><pre className="text-content">{JSON.stringify(operation.output, null, 2) ?? "—"}</pre></div>
         </div></details>
-      </div>)}</div></section>}
+      </div>)}</div> : <div className="empty-inline">No tool calls have been recorded for this run.</div>}
+    </section>
     <section className="panel list-panel"><div className="panel-header"><div><h2>Execution events</h2><p>Ordered events streamed from the run.</p></div></div>
       {events.length ? <div className="event-list">{[...events].reverse().map((event) => <div className="event-row" key={event.sequence}>
         <span className="event-sequence">{String(event.sequence).padStart(2, "0")}</span><strong>{event.type.replaceAll("_", " ")}</strong><small>{formatDate(event.created_at)}</small>

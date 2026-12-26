@@ -1,6 +1,7 @@
 import importlib
 import math
 import os
+from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any
 
@@ -12,6 +13,13 @@ MODEL_TIMEOUT_SECONDS = 30
 
 class CompletionError(Exception):
     """A sanitized provider error safe to show in a run."""
+
+
+@dataclass(frozen=True)
+class CompletionStep:
+    content: str | None
+    tool_calls: list[dict[str, Any]]
+    usage: dict[str, Any]
 
 
 @lru_cache
@@ -33,6 +41,29 @@ def _count(value: object) -> bool:
 def complete(
     provider: str, model: str, api_key: str, instructions: str, prompt: str
 ) -> tuple[str, dict[str, Any]]:
+    """Make one bounded request without exposing tools."""
+    step = complete_step(
+        provider,
+        model,
+        api_key,
+        [{"role": "system", "content": instructions}, {"role": "user", "content": prompt}],
+    )
+    if step.tool_calls or not isinstance(step.content, str):
+        raise CompletionError("The model returned an unsupported response.")
+    return step.content, step.usage
+
+
+def _field(value: Any, key: str, default: Any = None) -> Any:
+    return value.get(key, default) if isinstance(value, dict) else getattr(value, key, default)
+
+
+def complete_step(
+    provider: str,
+    model: str,
+    api_key: str,
+    messages: list[dict[str, Any]],
+    tools: list[dict[str, Any]] | None = None,
+) -> CompletionStep:
     """Make one bounded request to the selected, trusted provider endpoint."""
     try:
         validate_model(provider, model)
@@ -50,18 +81,41 @@ def complete(
             custom_llm_provider=provider,
             api_base=spec.api_base,
             api_key=api_key,
-            messages=[
-                {"role": "system", "content": instructions},
-                {"role": "user", "content": prompt},
-            ],
+            messages=messages,
+            **({"tools": tools, "tool_choice": "auto"} if tools else {}),
             max_tokens=MAX_OUTPUT_TOKENS,
             timeout=MODEL_TIMEOUT_SECONDS,
             num_retries=0,
             max_retries=0,
             **options,
         )
-        output = response.choices[0].message.content
-        if not isinstance(output, str):
+        message = response.choices[0].message
+        output = _field(message, "content")
+        calls = _field(message, "tool_calls") or []
+        if (output is not None and not isinstance(output, str)) or not isinstance(calls, list):
+            raise CompletionError("The model returned an unsupported response.")
+        normalized = []
+        for call in calls:
+            function = _field(call, "function")
+            call_id, name, arguments = (
+                _field(call, "id"),
+                _field(function, "name"),
+                _field(function, "arguments"),
+            )
+            if (
+                not isinstance(call_id, str)
+                or not 1 <= len(call_id) <= 128
+                or not isinstance(name, str)
+                or not 1 <= len(name) <= 64
+                or not isinstance(arguments, str)
+                or len(arguments.encode()) > 16384
+                or _field(call, "type", "function") != "function"
+            ):
+                raise CompletionError("The model returned an invalid tool call.")
+            normalized.append({"id": call_id, "name": name, "arguments": arguments})
+        if len({call["id"] for call in normalized}) != len(normalized):
+            raise CompletionError("The model returned duplicate tool calls.")
+        if not normalized and not isinstance(output, str):
             raise CompletionError("The model returned an unsupported response.")
         raw = response.usage
         raw = raw.model_dump() if hasattr(raw, "model_dump") else (raw or {})
@@ -85,7 +139,7 @@ def complete(
             if math.isfinite(cost) and cost > 0:
                 usage["cost_usd"] = cost
                 usage["cost_estimated"] = True
-        return output, usage
+        return CompletionStep(output, normalized, usage)
     except CompletionError:
         raise
     except Exception as exc:
